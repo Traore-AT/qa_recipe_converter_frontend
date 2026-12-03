@@ -10,6 +10,7 @@ import type {
   Regression, ProjectPerformance, Evolution, TeamPerformanceRow,
   QaSettings, CarryOverCase, CarryOverPayload, TestImportResult, JiraValidation, SprintImportPreview, SprintImportResult, Portfolio,
   ProjectFolder, ProjectFolderInput, ProjectFolderTree, ProjectDocument,
+  CaseLabelKind, CaseLabelResult, SprintWatch,
 } from '../types';
 
 /** Paramètre `sprints` de l'API : liste d'identifiants séparés par des virgules. */
@@ -165,6 +166,17 @@ export const teamsApi = {
 
   createUseCaseComment: (teamSlug: string, projectSlug: string, ucId: string, content: string) =>
     client.post<UseCaseComment>(`/teams/${teamSlug}/projects/${projectSlug}/use-cases/${ucId}/comments/`, { content }).then(r => r.data),
+
+  // ── Étiquettes de cas (« Bug » alimente les anomalies) ─────────────────────
+  addCaseLabel: (teamSlug: string, projectSlug: string, sprintId: string, ticketId: string,
+    data: { kind: CaseLabelKind; note?: string; severity?: Defect['severity'] }) =>
+    client.post<CaseLabelResult>(`/teams/${teamSlug}/projects/${projectSlug}/sprints/${sprintId}/tickets/${ticketId}/labels/`, data).then(r => r.data),
+
+  removeCaseLabel: (teamSlug: string, projectSlug: string, sprintId: string, ticketId: string, labelId: string) =>
+    client.delete<CaseLabelResult>(`/teams/${teamSlug}/projects/${projectSlug}/sprints/${sprintId}/tickets/${ticketId}/labels/${labelId}/`).then(r => r.data),
+
+  getSprintNonRegression: (teamSlug: string, projectSlug: string, sprintId: string) =>
+    client.get<SprintWatch>(`/teams/${teamSlug}/projects/${projectSlug}/sprints/${sprintId}/non-regression/`).then(r => r.data),
 
   // ── Defects ────────────────────────────────────────────────────────────────
   listDefects: (teamSlug: string, projectSlug: string, params?: Record<string, string | number>) =>

@@ -88,7 +88,12 @@ export function DefectDetailModal({ teamSlug, projectSlug, defect, canWrite, can
 
       <dl className="mb-4 grid grid-cols-1 gap-2 text-body-sm sm:grid-cols-2">
         {[
-          ['Sprint', defect.sprint_name || 'Hors sprint'],
+          ['Détectée dans', defect.sprint_name || 'Hors sprint'],
+          ['Suivie dans', (defect.linked_sprints ?? []).filter(l => l.id !== defect.sprint).map(l => l.name).join(', ') || '—'],
+          ['Tickets Jira', defect.jira_tickets?.join(', ') || '—'],
+          ['Origine', defect.bug_labels?.length
+            ? `Étiquette « Bug » : ${defect.bug_labels.map(l => `${caseLabel(l.case_number)} (${l.sprint_name})`).join(', ')}`
+            : defect.origin_label || '—'],
           ['Assignée à', defect.assigned_to_user?.full_name || 'Non assignée'],
           ['Signalée par', defect.reported_by_user?.full_name || '—'],
           ['Signalée le', formatDate(defect.created_at)],
