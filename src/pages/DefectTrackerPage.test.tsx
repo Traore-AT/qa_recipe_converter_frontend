@@ -29,6 +29,7 @@ const { mockTeamsApi } = vi.hoisted(() => ({
     createRegressionCampaign: vi.fn(),
     createDefect: vi.fn(),
     updateDefect: vi.fn(),
+    getSprintNonRegression: vi.fn(),
   },
 }));
 
@@ -75,6 +76,7 @@ describe('DefectTrackerPage', () => {
     mockTeamsApi.getQaSettings.mockResolvedValue({ jira_configured: true, jira_enabled: true });
     mockTeamsApi.getRegressionCampaign.mockResolvedValue({ all: 3, active: 1 });
     mockTeamsApi.listSprints.mockResolvedValue({ count: 1, results: [{ id: 's1', name: 'Sprint 1' }] });
+    mockTeamsApi.getSprintNonRegression.mockResolvedValue({ results: [], count: 0, by_verification: {}, regressions: 0 });
     mockTeamsApi.getProjectProgress.mockResolvedValue({ use_cases: [{ id: 'uc1', case_number: 1, use_case_text: 'Connexion' }] });
     mockTeamsApi.listAssignments.mockResolvedValue({ count: 3, results: [
       { use_case: 'uc7', case_number: 7, use_case_text: 'Paiement' }, { use_case: 'uc7', case_number: 7, use_case_text: 'Paiement' },
@@ -352,5 +354,46 @@ describe('DefectTrackerPage', () => {
     expect(await screen.findByRole('link', { name: 'QA-9' })).toHaveAttribute('href', 'https://jira/browse/QA-9');
     expect(await screen.findByText(/Awa \(Jira\)/)).toBeInTheDocument();
     expect(await screen.findByText('Réessayer l’envoi')).toBeInTheDocument();
+  });
+
+  it('splits a sprint into detected and followed defects, with origin and verdict', async () => {
+    const base = mockDefects.results[0];
+    mockTeamsApi.listSprints.mockResolvedValue({ count: 2, results: [
+      { id: 's1', name: 'Sprint 1', status: 'completed' }, { id: 's2', name: 'Sprint 2', status: 'active' }] });
+    mockTeamsApi.listDefects.mockResolvedValue({ count: 2, results: [
+      { ...base, id: 'd3', title: 'Virement accepté', sprint: 's2', sprint_name: 'Sprint 2', origin: 'case_label',
+        bug_labels: [{ id: 'l1', case_number: 12, jira_ticket: 'QA-7', sprint: 's2', sprint_name: 'Sprint 2' }],
+        jira_tickets: ['QA-7'], linked_sprints: [] },
+      { ...base, id: 'd4', title: 'Connexion refusée', status: 'resolved', sprint: 's1', sprint_name: 'Sprint 1', origin: 'manual',
+        jira_tickets: ['QA-5'], linked_sprints: [
+          { id: 's1', name: 'Sprint 1', status: 'completed', kind: 'standard', source: 'detection', source_label: '', jira_keys: '', phase: 'detection' },
+          { id: 's2', name: 'Sprint 2', status: 'active', kind: 'standard', source: 'jira', source_label: '', jira_keys: 'QA-5', phase: 'after' }] },
+    ] });
+    mockTeamsApi.getSprintNonRegression.mockResolvedValue({ count: 1, regressions: 1, by_verification: { regression: 1 }, results: [{
+      defect: { id: 'd4', ticket_number: 'TKT-4', title: 'Connexion refusée', status: 'resolved', severity: 'major', sprint_name: 'Sprint 1' },
+      sprint: 's2', sprint_name: 'Sprint 2', phase: 'after', phase_label: 'Non-régression', verification: 'regression',
+      verification_label: 'Régression constatée', source: 'jira', source_label: 'Même ticket Jira', jira_keys: ['QA-5'],
+      cases: [{ id: 'c8', case_number: 8, title: 'Connexion', jira_ticket: 'QA-5', status: 'Échoué', is_defect_case: false }],
+    }] });
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('option', { name: 'Sprint 2' });
+    await user.selectOptions(screen.getByLabelText('Filtrer par sprint'), 's2');
+
+    const detected = await screen.findByRole('region', { name: 'Détectées dans « Sprint 2 »' });
+    expect(detected).toHaveTextContent('Virement accepté');
+    expect(detected).toHaveTextContent('🐞 Étiquette Bug');
+    expect(detected).toHaveTextContent('CAS-012 (Sprint 2)');
+    const followed = screen.getByRole('region', { name: 'Suivies depuis d’autres sprints — non-régression' });
+    expect(followed).toHaveTextContent('Connexion refusée');
+    expect(followed).toHaveTextContent('Suivie : Sprint 2');
+    expect(followed).toHaveTextContent('🔁 Régression constatée');
+
+    await user.selectOptions(screen.getByLabelText('Filtrer par origine'), 'case_label');
+    await waitFor(() => expect(mockTeamsApi.listDefects).toHaveBeenLastCalledWith('qa-team', 'qa-project', { sprint: 's2', origin: 'case_label', page: 1 }));
+
+    await user.click(screen.getByRole('tab', { name: 'Non-régression (1)' }));
+    expect(screen.getByLabelText('Cas qui vérifient TKT-4')).toHaveTextContent('CAS-008Échoué');
+    expect(screen.getByText(/détectée dans « Sprint 1 »/)).toBeInTheDocument();
   });
 });

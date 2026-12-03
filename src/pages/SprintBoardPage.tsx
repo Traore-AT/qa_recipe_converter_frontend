@@ -13,9 +13,10 @@ import { CarryOverModal } from '../components/qa/CarryOverModal';
 import { ImportResultsModal } from '../components/qa/ImportResultsModal';
 import { DefectFormModal } from '../components/qa/DefectFormModal';
 import { SprintEditModal } from '../components/qa/SprintEditModal';
+import { CaseLabelChips, CaseLabelsEditor } from '../components/qa/CaseLabelsEditor';
 import type { UseCaseDetail, UseCaseScreenshot, UseCaseAssignment, SprintStats, JiraValidation } from '../types';
 import { invalidateProjectScope, queryKeys } from '../lib/queryKeys';
-import { caseLabel, DEFECT_STATUS, SEVERITIES, SPRINT_STATUS_LABELS } from '../lib/qa';
+import { caseLabel, DEFECT_STATUS, SEVERITIES, SPRINT_STATUS_LABELS, VERIFICATIONS } from '../lib/qa';
 import { getApiErrorMessage } from '../lib/errors';
 import { JiraCheckResult, JiraFormatHint } from '../components/qa/JiraCheck';
 
@@ -395,6 +396,7 @@ return (
                     <p className="text-body-sm text-on-surface line-clamp-2 mb-2.5 leading-snug">
                       {assignment.use_case_id_str || assignment.use_case_desc}
                     </p>
+                    <CaseLabelChips labels={assignment.labels} />
                     {assignment.carried_from_name && <p className="mb-2 truncate text-body-xs text-on-surface-variant" title={`Reporté de ${assignment.carried_from_name}`}>↪ {assignment.carried_from_name}</p>}
                     {!!assignment.other_sprints?.length && (
                       <p className="mb-2 truncate rounded bg-info-container/50 px-1.5 py-0.5 text-body-xs text-on-info-container"
@@ -402,10 +404,15 @@ return (
                         🔗 Aussi dans : {assignment.other_sprints.map(o => `${o.name} (${o.case_status})`).join(', ')}
                       </p>
                     )}
-                    {(assignment.is_regression || !!assignment.open_defects_count) && (
+                    {(assignment.is_regression || !!assignment.open_defects_count || !!assignment.non_regression_defects?.length) && (
                       <div className="mb-2.5 flex flex-wrap gap-1.5">
                         {assignment.is_regression && <Badge variant="warning">↩ Régression</Badge>}
                         {!!assignment.open_defects_count && <Badge variant="error">🐛 {assignment.open_defects_count} anomalie{assignment.open_defects_count > 1 ? 's' : ''}</Badge>}
+                        {assignment.non_regression_defects?.map(d => (
+                          <span key={d.id} title={`Non-régression de ${d.ticket_number} — ${d.title} : ${d.verification_label}`}>
+                            <Badge variant={VERIFICATIONS[d.verification].variant}>🔁 {d.ticket_number}</Badge>
+                          </span>
+                        ))}
                       </div>
                     )}
                     {assignment.jira_ticket ? (
@@ -583,6 +590,9 @@ return (
 
       {detailAssignmentId && selectedAssignment && (
         <UseCaseDetailModal
+          teamSlug={slug!}
+          projectSlug={projectSlug!}
+          labelsEditable={canWrite && !isFrozen}
           assignment={selectedAssignment}
           detail={ucDetail}
           isLoading={ucDetailLoading}
@@ -662,10 +672,14 @@ return (
 }
 
 function UseCaseDetailModal({
+  teamSlug, projectSlug, labelsEditable,
   assignment, detail, isLoading,
   onClose, onUploadScreenshot, onDeleteScreenshot, onAddComment, onSaveJira, isSavingJira, onCheckJira,
   ucComment, onCommentChange, isUploading, fileInputRef, canWrite, onReportDefect,
 }: {
+  teamSlug: string;
+  projectSlug: string;
+  labelsEditable: boolean;
   assignment: UseCaseAssignment;
   detail?: UseCaseDetail;
   isLoading: boolean;
@@ -773,6 +787,23 @@ function UseCaseDetailModal({
             {jiraCheckError && <p role="alert" className="mt-1 text-body-xs text-error">{jiraCheckError}</p>}
             {jiraCheck && <JiraCheckResult check={jiraCheck} />}
           </div>
+
+          {assignment.sprint && (
+            <CaseLabelsEditor teamSlug={teamSlug} projectSlug={projectSlug} assignment={assignment} editable={labelsEditable} />
+          )}
+
+          {!!assignment.non_regression_defects?.length && (
+            <div>
+              <span className="mb-2 block text-label-md font-bold text-on-surface-variant">Non-régression vérifiée par ce cas</span>
+              {assignment.non_regression_defects.map(d => (
+                <div key={d.id} className="mb-1.5 flex flex-wrap items-center gap-2 rounded-lg bg-surface-container-low px-3 py-2 text-body-sm">
+                  <span className="font-mono text-on-surface-variant">{d.ticket_number}</span>
+                  <span className="min-w-0 flex-1 text-on-surface">{d.title}</span>
+                  <Badge variant={VERIFICATIONS[d.verification].variant}>{d.verification_label}</Badge>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">

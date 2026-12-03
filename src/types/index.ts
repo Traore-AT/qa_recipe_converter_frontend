@@ -268,6 +268,78 @@ export interface UseCaseAssignment {
   is_regression?: boolean;
   /** Autres sprints contenant ce cas, avec son résultat dans chacun. */
   other_sprints?: OtherSprint[];
+  /** Anomalies d'autres sprints (même ticket Jira) que ce cas vérifie dans son sprint. */
+  non_regression_defects?: WatchedDefect[];
+  /** Étiquettes du cas dans ce sprint. */
+  labels?: CaseLabel[];
+}
+
+export type CaseLabelKind = 'bug' | 'evolution' | 'to_clarify';
+
+/** Étiquette posée sur un cas dans un sprint ; « bug » alimente une anomalie du projet. */
+export interface CaseLabel {
+  id: string;
+  kind: CaseLabelKind;
+  label: string;
+  note: string;
+  sprint: string;
+  created_at: string;
+  defect: { id: string; ticket_number: string; title: string; status: Defect['status']; status_label: string; severity: Defect['severity'] } | null;
+}
+
+export interface CaseLabelResult {
+  assignment: UseCaseAssignment;
+  label?: CaseLabel;
+  defect_created?: boolean;
+  defect_outcome?: 'deleted' | 'unlinked' | 'kept' | null;
+}
+
+export type DefectPhase = 'detection' | 'after' | 'before';
+export type Verification = 'regression' | 'still_failing' | 'blocked' | 'pending' | 'passed' | 'no_case';
+
+export interface WatchedDefect {
+  id: string;
+  ticket_number: string;
+  title: string;
+  status: Defect['status'];
+  severity: Defect['severity'];
+  phase: DefectPhase;
+  verification: Verification;
+  verification_label: string;
+}
+
+/** Sprint auquel une anomalie appartient (détection, même ticket Jira, rattachement manuel). */
+export interface DefectLinkedSprint {
+  id: string;
+  name: string;
+  status: Sprint['status'];
+  kind: string;
+  source: 'detection' | 'jira' | 'manual';
+  source_label: string;
+  jira_keys: string;
+  phase: DefectPhase;
+}
+
+/** Une anomalie dans un sprint : cas qui la vérifient et verdict de non-régression. */
+export interface SprintWatchRow {
+  defect: { id: string; ticket_number: string; title: string; status: Defect['status']; severity: Defect['severity']; sprint_name?: string | null };
+  sprint: string;
+  sprint_name: string;
+  phase: DefectPhase;
+  phase_label: string;
+  verification: Verification;
+  verification_label: string;
+  source: DefectLinkedSprint['source'] | null;
+  source_label: string | null;
+  jira_keys: string[];
+  cases: { id: string; case_number: number; title: string; jira_ticket: string; status: string; is_defect_case: boolean }[];
+}
+
+export interface SprintWatch {
+  results: SprintWatchRow[];
+  count: number;
+  by_verification: Partial<Record<Verification, number>>;
+  regressions: number;
 }
 
 export interface OtherSprint {
@@ -354,6 +426,13 @@ export interface CaseSummary {
 export interface Defect {
   id: string;
   ticket_number: string;
+  origin?: 'manual' | 'case_label' | 'test_run' | 'jira';
+  origin_label?: string;
+  /** Cas étiquetés « Bug » qui alimentent l'anomalie. */
+  bug_labels?: { id: string; case_number: number; jira_ticket: string; sprint: string; sprint_name: string }[];
+  /** Sprints de l'anomalie : détection, sprints du même ticket Jira (non-régression), manuels. */
+  linked_sprints?: DefectLinkedSprint[];
+  jira_tickets?: string[];
   sprint: string | null;
   sprint_name: string | null;
   use_case: string | null;

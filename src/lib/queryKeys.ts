@@ -54,6 +54,8 @@ export const queryKeys = {
   defectComments: (defectId?: string) => ['defect-comments', defectId] as const,
   defectHistory: (defectId?: string) => ['defect-history', defectId] as const,
   regressions: (teamSlug?: string, projectSlug?: string) => ['regressions', teamSlug, projectSlug] as const,
+  sprintNonRegression: (teamSlug?: string, projectSlug?: string, sprintId?: string) =>
+    ['sprint-non-regression', teamSlug, projectSlug, sprintId] as const,
   assignableMembers: (teamSlug?: string, projectSlug?: string) =>
     ['assignable-members', teamSlug, projectSlug] as const,
   projectCases: (teamSlug?: string, projectSlug?: string) => ['project-cases', teamSlug, projectSlug] as const,
@@ -145,6 +147,7 @@ export function invalidateProjectScope(
   queryClient.invalidateQueries({ queryKey: ['sprint-board', teamSlug, projectSlug] });
   queryClient.invalidateQueries({ queryKey: queryKeys.defectsRoot(teamSlug, projectSlug) });
   queryClient.invalidateQueries({ queryKey: queryKeys.regressions(teamSlug, projectSlug) });
+  queryClient.invalidateQueries({ queryKey: ['sprint-non-regression', teamSlug, projectSlug] });
   queryClient.invalidateQueries({ queryKey: queryKeys.performance(teamSlug, projectSlug) });
   queryClient.invalidateQueries({ queryKey: queryKeys.evolution(teamSlug, projectSlug) });
   queryClient.invalidateQueries({ queryKey: queryKeys.teamPerformance(teamSlug) });

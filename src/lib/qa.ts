@@ -1,4 +1,4 @@
-import type { Defect, EvolutionPoint, PerformanceLevel, ScoreComponent, Sprint } from '../types';
+import type { CaseLabelKind, Defect, EvolutionPoint, PerformanceLevel, ScoreComponent, Sprint, Verification } from '../types';
 
 export type BadgeVariant = 'default' | 'primary' | 'success' | 'warning' | 'error' | 'info';
 
@@ -44,6 +44,30 @@ export const COMPONENT_LABELS: Record<ScoreComponent, { label: string; hint: str
   execution_rate: { label: 'Avancement', hint: 'Cas exécutés / cas prévus' },
   resolution_rate: { label: 'Résolution des anomalies', hint: 'Résolues ou fermées / total' },
   stability_rate: { label: 'Stabilité', hint: 'Cas exécutés sans régression' },
+};
+
+/** Étiquettes d'un cas dans un sprint ; « Bug » alimente la gestion des anomalies. */
+export const CASE_LABELS: Record<CaseLabelKind, Option & { icon: string; hint: string }> = {
+  bug: { label: 'Bug', variant: 'error', icon: '🐞', hint: 'Crée l’anomalie du ticket Jira (ou y rattache ce cas) et la suit en non-régression' },
+  evolution: { label: 'Évolution', variant: 'info', icon: '✨', hint: 'Demande d’évolution, hors anomalie' },
+  to_clarify: { label: 'À clarifier', variant: 'warning', icon: '❔', hint: 'Comportement attendu à confirmer avec le métier' },
+};
+
+/** Verdict de non-régression d'une anomalie dans un sprint. */
+export const VERIFICATIONS: Record<Verification, Option> = {
+  regression: { label: 'Régression constatée', variant: 'error' },
+  still_failing: { label: 'Toujours en échec', variant: 'warning' },
+  blocked: { label: 'Bloquée', variant: 'warning' },
+  pending: { label: 'À vérifier', variant: 'info' },
+  passed: { label: 'Validée', variant: 'success' },
+  no_case: { label: 'Aucun cas', variant: 'default' },
+};
+
+export const DEFECT_ORIGINS: Record<NonNullable<Defect['origin']>, string> = {
+  manual: 'Signalées manuellement',
+  case_label: 'Étiquette « Bug »',
+  test_run: 'Import de résultats',
+  jira: 'Importées de Jira',
 };
 
 /** Numéro de cas tel qu'affiché partout : CAS-001. */

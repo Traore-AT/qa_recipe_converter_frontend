@@ -13,9 +13,10 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Pagination } from '../components/ui/Pagination';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { getApiErrorMessage } from '../lib/errors';
-import { caseLabel, DEFECT_STATUS, formatDay, SEVERITIES } from '../lib/qa';
+import { caseLabel, DEFECT_ORIGINS, DEFECT_STATUS, formatDay, SEVERITIES, VERIFICATIONS } from '../lib/qa';
+import { NonRegressionPanel } from '../components/qa/NonRegressionPanel';
 import { invalidateProjectScope, queryKeys } from '../lib/queryKeys';
-import type { Defect, Regression } from '../types';
+import type { Defect, Regression, Verification } from '../types';
 
 const PAGE_SIZE = 20;
 
@@ -25,8 +26,8 @@ export default function DefectTrackerPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const page = Number(searchParams.get('page') ?? '1') || 1;
-  const [view, setView] = useState<'defects' | 'regressions'>('defects');
-  const [filters, setFilters] = useState({ status: '', severity: '', sprint: '', regression: '', search: '' });
+  const [view, setView] = useState<'defects' | 'non_regression' | 'regressions'>('defects');
+  const [filters, setFilters] = useState({ status: '', severity: '', sprint: '', regression: '', origin: '', search: '' });
   const search = useDebouncedValue(filters.search.trim(), 300);
   const [form, setForm] = useState<{ defect?: Defect; regression?: Regression } | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -60,6 +61,19 @@ export default function DefectTrackerPage() {
     queryFn: () => teamsApi.listSprints(slug!, projectSlug!),
     enabled: !!slug && !!projectSlug,
   });
+  const scopedSprint = filters.sprint && filters.sprint !== 'none' ? sprints?.results?.find(s => s.id === filters.sprint) : undefined;
+  // Sprint de la vue « Non-régression » : celui du filtre, sinon le sprint en cours (ou le plus récent).
+  const watchSprint = scopedSprint
+    ?? sprints?.results?.find(s => s.status === 'active')
+    ?? sprints?.results?.[0];
+  const { data: watch } = useQuery({
+    queryKey: queryKeys.sprintNonRegression(slug, projectSlug, watchSprint?.id),
+    queryFn: () => teamsApi.getSprintNonRegression(slug!, projectSlug!, watchSprint!.id),
+    enabled: !!slug && !!projectSlug && !!watchSprint,
+  });
+  const verdicts = new Map<string, { verification: Verification; label: string }>(
+    (watch?.results ?? []).map(r => [r.defect.id, { verification: r.verification, label: r.verification_label }]));
+
   const { data: regressions } = useQuery({
     queryKey: queryKeys.regressions(slug, projectSlug),
     queryFn: () => teamsApi.listRegressions(slug!, projectSlug!),
@@ -96,6 +110,20 @@ export default function DefectTrackerPage() {
     setFilters(f => ({ ...f, [key]: value }));
     if (page > 1) setPage(1);
   };
+
+  const followedIn = (defect: Defect) =>
+    (defect.linked_sprints ?? []).filter(l => l.id !== defect.sprint).map(l => l.name);
+
+  // Sprint choisi : anomalies détectées dans ce sprint, puis celles d'autres sprints qu'il vérifie.
+  const results = defects?.results ?? [];
+  const detected = scopedSprint ? results.filter(d => d.sprint === scopedSprint.id) : results;
+  const followed = scopedSprint ? results.filter(d => d.sprint !== scopedSprint.id) : [];
+  const groups = scopedSprint
+    ? [
+        { key: 'detected', title: `Détectées dans « ${scopedSprint.name} »`, items: detected },
+        { key: 'followed', title: 'Suivies depuis d’autres sprints — non-régression', items: followed },
+      ]
+    : [{ key: 'all', title: undefined, items: results }];
 
   // Les données affichées suivent le rafraîchissement de la liste.
   const detail = defects?.results?.find(d => d.id === detailId);
@@ -141,7 +169,11 @@ export default function DefectTrackerPage() {
       )}
 
       <div role="tablist" aria-label="Vue" className="mb-4 flex gap-2 border-b border-outline-variant">
-        {([['defects', 'Anomalies'], ['regressions', `Régressions (${regressions?.count ?? 0})`]] as const).map(([key, label]) => (
+        {([
+          ['defects', 'Anomalies'],
+          ['non_regression', `Non-régression${watch?.count ? ` (${watch.count})` : ''}`],
+          ['regressions', `Régressions (${regressions?.count ?? 0})`],
+        ] as const).map(([key, label]) => (
           <button
             key={key}
             role="tab"
@@ -156,7 +188,17 @@ export default function DefectTrackerPage() {
 
       {(statusMutation.isError || exportMutation.isError) && <p role="alert" className="mb-3 text-error">{getApiErrorMessage(statusMutation.error ?? exportMutation.error)}</p>}
 
-      {view === 'regressions' ? (
+      {view === 'non_regression' ? (
+        <NonRegressionPanel
+          sprints={sprints?.results ?? []}
+          sprintId={watchSprint?.id ?? ''}
+          onSprintChange={id => setFilter('sprint', id)}
+          watch={watch}
+          onOpenDefect={id => { setView('defects'); setDetailId(id); }}
+          canManage={canManage}
+          onLaunchCampaign={() => setCampaignOpen(true)}
+        />
+      ) : view === 'regressions' ? (
         <div className="space-y-3">
           {canManage && !!regressions?.count && (
             <div className="flex justify-end">
@@ -205,6 +247,10 @@ export default function DefectTrackerPage() {
               <option value="none">Hors sprint</option>
               {sprints?.results?.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
+            <select aria-label="Filtrer par origine" value={filters.origin} onChange={e => setFilter('origin', e.target.value)} className={selectClass}>
+              <option value="">Toutes origines</option>
+              {Object.entries(DEFECT_ORIGINS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
             <select aria-label="Filtrer les régressions" value={filters.regression} onChange={e => setFilter('regression', e.target.value)} className={selectClass}>
               <option value="">Toutes les anomalies</option>
               <option value="true">Régressions uniquement</option>
@@ -218,42 +264,66 @@ export default function DefectTrackerPage() {
             <p role="alert" className="py-8 text-center text-error">{getApiErrorMessage(error)}</p>
           ) : (
             <div className="space-y-3">
-              {defects?.results?.map(defect => {
+              {scopedSprint && (
+                <p className="rounded-lg bg-info-container/40 px-4 py-2 text-body-sm text-on-info-container">
+                  Sprint « {scopedSprint.name} » : {detected.length} anomalie(s) détectée(s) dans ce sprint
+                  {' · '}{followed.length} suivie(s) depuis d’autres sprints (même ticket Jira, non-régression).
+                </p>
+              )}
+              {groups.map(group => (
+                <section key={group.key} aria-label={group.title ?? 'Anomalies'} className="space-y-3">
+                  {group.title && group.items.length > 0 && (
+                    <h2 className="pt-2 text-label-lg font-bold text-on-surface">{group.title} <span className="text-on-surface-variant">({group.items.length})</span></h2>
+                  )}
+                  {group.items.map(defect => {
                 const cases = [defect.use_case_detail, ...(defect.related_cases ?? [])].filter(c => !!c);
-                return (
-                  <Card key={defect.id} className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
-                    <Badge variant={SEVERITIES[defect.severity]?.variant}>{SEVERITIES[defect.severity]?.label || defect.severity}</Badge>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <button type="button" onClick={() => setDetailId(defect.id)} className="cursor-pointer text-left text-body-base font-semibold text-on-surface hover:text-primary hover:underline">{defect.title}</button>
-                        {defect.is_regression && <Badge variant="warning">↩ Régression</Badge>}
-                        {defect.jira_key && <Badge variant="info">{defect.jira_key}</Badge>}
-                        {defect.jira_sync_error && <Badge variant="error">Jira : erreur</Badge>}
+                  return (
+                    <Card key={defect.id} className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
+                      <Badge variant={SEVERITIES[defect.severity]?.variant}>{SEVERITIES[defect.severity]?.label || defect.severity}</Badge>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <button type="button" onClick={() => setDetailId(defect.id)} className="cursor-pointer text-left text-body-base font-semibold text-on-surface hover:text-primary hover:underline">{defect.title}</button>
+                          {defect.is_regression && <Badge variant="warning">↩ Régression</Badge>}
+                          {defect.jira_key && <Badge variant="info">{defect.jira_key}</Badge>}
+                          {defect.jira_sync_error && <Badge variant="error">Jira : erreur</Badge>}
+                          {defect.origin === 'case_label' && <Badge variant="error">🐞 Étiquette Bug</Badge>}
+                          {verdicts.has(defect.id) && watchSprint && defect.sprint !== watchSprint.id && (
+                            <span title={`Non-régression dans « ${watchSprint.name} »`}>
+                              <Badge variant={VERIFICATIONS[verdicts.get(defect.id)!.verification].variant}>🔁 {verdicts.get(defect.id)!.label}</Badge>
+                            </span>
+                          )}
+                        </div>
+                        {defect.description && <p className="text-body-sm text-on-surface-variant mb-1 line-clamp-2">{defect.description}</p>}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-xs text-on-surface-variant">
+                          {defect.ticket_number && <span className="font-mono">{defect.ticket_number}</span>}
+                          <span>Signalé par {defect.reported_by_user?.full_name ?? '—'}</span>
+                          {defect.assigned_to_user && <span>→ {defect.assigned_to_user.full_name}</span>}
+                          <span>{new Date(defect.created_at).toLocaleDateString('fr-FR')}</span>
+                          {defect.sprint_name && <span title="Sprint de détection">🏃 {defect.sprint_name}</span>}
+                          {followedIn(defect).length > 0 && <span title="Sprints où l’anomalie est vérifiée (même ticket Jira)">🔁 Suivie : {followedIn(defect).join(', ')}</span>}
+                          {!!defect.jira_tickets?.length && <span className="font-mono">🎫 {defect.jira_tickets.join(', ')}</span>}
+                          {!!defect.bug_labels?.length && (
+                            <span title="Cas étiquetés « Bug »">🐞 {defect.bug_labels.map(l => `${caseLabel(l.case_number)} (${l.sprint_name})`).join(', ')}</span>
+                          )}
+                          {cases.length > 0 && <span>🧪 {cases.map(c => caseLabel(c.case_number)).join(', ')}</span>}
+                          {defect.comments_count > 0 && <span>💬 {defect.comments_count}</span>}
+                        </div>
                       </div>
-                      {defect.description && <p className="text-body-sm text-on-surface-variant mb-1 line-clamp-2">{defect.description}</p>}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-xs text-on-surface-variant">
-                        {defect.ticket_number && <span className="font-mono">{defect.ticket_number}</span>}
-                        <span>Signalé par {defect.reported_by_user?.full_name ?? '—'}</span>
-                        {defect.assigned_to_user && <span>→ {defect.assigned_to_user.full_name}</span>}
-                        <span>{new Date(defect.created_at).toLocaleDateString('fr-FR')}</span>
-                        {defect.sprint_name && <span>🏃 {defect.sprint_name}</span>}
-                        {cases.length > 0 && <span>🧪 {cases.map(c => caseLabel(c.case_number)).join(', ')}</span>}
-                        {defect.comments_count > 0 && <span>💬 {defect.comments_count}</span>}
-                      </div>
-                    </div>
-                    <select
-                      aria-label={`Statut de ${defect.title}`}
-                      value={defect.status}
-                      disabled={!canWrite || statusMutation.isPending}
-                      onChange={e => statusMutation.mutate({ id: defect.id, status: e.target.value })}
-                      className="text-body-sm border border-outline-variant rounded px-2 py-1 bg-surface"
-                    >
-                      {Object.entries(DEFECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                    </select>
-                  </Card>
-                );
-              })}
-              {defects?.results?.length === 0 && <div className="text-center py-12 text-on-surface-variant">Aucune anomalie signalée</div>}
+                      <select
+                        aria-label={`Statut de ${defect.title}`}
+                        value={defect.status}
+                        disabled={!canWrite || statusMutation.isPending}
+                        onChange={e => statusMutation.mutate({ id: defect.id, status: e.target.value })}
+                        className="text-body-sm border border-outline-variant rounded px-2 py-1 bg-surface"
+                      >
+                        {Object.entries(DEFECT_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                      </select>
+                    </Card>
+                  );
+                  })}
+                </section>
+              ))}
+              {defects?.results?.length === 0 && <div className="text-center py-12 text-on-surface-variant">{scopedSprint ? `Aucune anomalie détectée ou suivie dans « ${scopedSprint.name} »` : 'Aucune anomalie signalée'}</div>}
             </div>
           )}
 
