@@ -30,3 +30,16 @@ export function downloadBlob(blob: Blob, filename: string): void {
   link.remove();
   window.URL.revokeObjectURL(url);
 }
+
+/** Taille lisible (o, Ko, Mo, Go). */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} o`;
+  const units = ['Ko', 'Mo', 'Go'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${units[unit]}`;
+}
