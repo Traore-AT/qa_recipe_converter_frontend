@@ -9,6 +9,7 @@ import type {
   UseCaseDetail, UseCaseScreenshot, AssignableMember, DefectComment, DefectHistoryEntry,
   Regression, ProjectPerformance, Evolution, TeamPerformanceRow,
   QaSettings, CarryOverCase, CarryOverPayload, TestImportResult, JiraValidation, SprintImportPreview, SprintImportResult, Portfolio,
+  ProjectFolder, ProjectFolderInput, ProjectFolderTree, ProjectDocument,
 } from '../types';
 
 /** Paramètre `sprints` de l'API : liste d'identifiants séparés par des virgules. */
@@ -319,6 +320,44 @@ export const teamsApi = {
 
   deleteScreenshot: (teamSlug: string, projectSlug: string, assignmentId: string, screenshotId: string) =>
     client.delete(`/teams/${teamSlug}/projects/${projectSlug}/assignments/${assignmentId}/screenshots/${screenshotId}/`).then(r => r.data),
+
+  // ── Espace documentaire (environnements de test, guides utilisateurs) ─────────
+  listFolders: (teamSlug: string, projectSlug: string) =>
+    client.get<ProjectFolderTree>(`/teams/${teamSlug}/projects/${projectSlug}/folders/`).then(r => r.data),
+
+  createFolder: (teamSlug: string, projectSlug: string, data: ProjectFolderInput) =>
+    client.post<ProjectFolder>(`/teams/${teamSlug}/projects/${projectSlug}/folders/`, data).then(r => r.data),
+
+  updateFolder: (teamSlug: string, projectSlug: string, folderId: string, data: ProjectFolderInput) =>
+    client.patch<ProjectFolder>(`/teams/${teamSlug}/projects/${projectSlug}/folders/${folderId}/`, data).then(r => r.data),
+
+  deleteFolder: (teamSlug: string, projectSlug: string, folderId: string) =>
+    client.delete(`/teams/${teamSlug}/projects/${projectSlug}/folders/${folderId}/`),
+
+  /** Dépose plusieurs fichiers dans un dossier ; `onProgress` reçoit un pourcentage. */
+  uploadDocuments: (teamSlug: string, projectSlug: string, folderId: string, files: File[], description = '', onProgress?: (pct: number) => void) => {
+    const body = new FormData();
+    files.forEach(file => body.append('files', file));
+    if (description) body.append('description', description);
+    return client.post<{ results: ProjectDocument[]; count: number }>(
+      `/teams/${teamSlug}/projects/${projectSlug}/folders/${folderId}/documents/`, body, {
+        timeout: 600_000,
+        onUploadProgress: e => { if (onProgress && e.total) onProgress(Math.round((e.loaded / e.total) * 100)); },
+      },
+    ).then(r => r.data);
+  },
+
+  updateDocument: (teamSlug: string, projectSlug: string, documentId: string, data: { original_name?: string; description?: string; folder?: string }) =>
+    client.patch<ProjectDocument>(`/teams/${teamSlug}/projects/${projectSlug}/documents/${documentId}/`, data).then(r => r.data),
+
+  deleteDocument: (teamSlug: string, projectSlug: string, documentId: string) =>
+    client.delete(`/teams/${teamSlug}/projects/${projectSlug}/documents/${documentId}/`),
+
+  /** Contenu d'un document (authentifié) ; `inline` : version affichable (PDF, images, textes). */
+  downloadDocument: (teamSlug: string, projectSlug: string, documentId: string, inline = false) =>
+    client.get<Blob>(`/teams/${teamSlug}/projects/${projectSlug}/documents/${documentId}/download/`, {
+      responseType: 'blob', timeout: 600_000, params: inline ? { inline: 1 } : undefined,
+    }).then(r => r.data),
 
   // ── CSV Export ────────────────────────────────────────────────────────────────
   exportSprintCSV: (teamSlug: string, projectSlug: string, sprintId: string) =>

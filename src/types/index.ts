@@ -834,3 +834,61 @@ export interface ResetPasswordResponse {
   detail: string;
   temp_password?: string;
 }
+
+// ── Espace documentaire du projet (environnements de test, guides) ─────────
+export interface FolderAuthor {
+  id: number;
+  username: string;
+  full_name: string;
+}
+
+export interface ProjectDocument {
+  id: string;
+  folder: string;
+  original_name: string;
+  extension: string;
+  size: number;
+  content_type: string;
+  description: string;
+  /** PDF, images et textes : affichables dans le navigateur. */
+  previewable: boolean;
+  uploaded_by_user: FolderAuthor | null;
+  uploaded_at: string;
+  can_delete: boolean;
+}
+
+export interface ProjectFolder {
+  id: string;
+  parent: string | null;
+  name: string;
+  description: string;
+  /** URL de l'environnement de test (copiable en un clic), vide si aucune. */
+  environment_url: string;
+  created_by_user: FolderAuthor | null;
+  created_at: string;
+  updated_at: string;
+  can_delete: boolean;
+  documents: ProjectDocument[];
+  children: ProjectFolder[];
+  /** Documents du dossier et de tous ses sous-dossiers. */
+  documents_count: number;
+  total_size: number;
+}
+
+export interface ProjectFolderTree {
+  results: ProjectFolder[];
+  folders_count: number;
+  documents_count: number;
+  total_size: number;
+  can_write: boolean;
+  max_depth: number;
+  max_file_size: number;
+  blocked_extensions: string[];
+}
+
+export interface ProjectFolderInput {
+  name?: string;
+  description?: string;
+  environment_url?: string;
+  parent?: string | null;
+}

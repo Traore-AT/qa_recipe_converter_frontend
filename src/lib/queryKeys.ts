@@ -49,6 +49,7 @@ export const queryKeys = {
     ['defects', teamSlug, projectSlug] as const,
   defectStats: (teamSlug?: string, projectSlug?: string) =>
     ['defect-stats', teamSlug, projectSlug] as const,
+  projectFolders: (teamSlug?: string, projectSlug?: string) => ['project-folders', teamSlug, projectSlug] as const,
   qaSettings: (teamSlug?: string, projectSlug?: string) => ['qa-settings', teamSlug, projectSlug] as const,
   defectComments: (defectId?: string) => ['defect-comments', defectId] as const,
   defectHistory: (defectId?: string) => ['defect-history', defectId] as const,

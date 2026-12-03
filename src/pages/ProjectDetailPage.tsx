@@ -10,6 +10,7 @@ import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { StatusPill } from '../components/ui/StatusPill';
 import { PerformancePanel } from '../components/qa/PerformancePanel';
+import { ProjectDocumentsPanel } from '../components/qa/ProjectDocumentsPanel';
 import { QaSettingsPanel } from '../components/qa/QaSettingsPanel';
 import { ReportBuilder } from '../components/qa/ReportBuilder';
 import { SprintEditModal } from '../components/qa/SprintEditModal';
@@ -19,7 +20,7 @@ import { getApiErrorMessage } from '../lib/errors';
 import { queryKeys } from '../lib/queryKeys';
 import { downloadBlob } from '../lib/download';
 
-type ProjectTab = 'overview' | 'performance' | 'sprints' | 'defects' | 'progress' | 'reports' | 'settings';
+type ProjectTab = 'overview' | 'performance' | 'sprints' | 'defects' | 'documents' | 'progress' | 'reports' | 'settings';
 
 export default function ProjectDetailPage() {
   const { slug, projectSlug } = useParams<{ slug: string; projectSlug: string }>();
@@ -99,6 +100,7 @@ export default function ProjectDetailPage() {
     { key: 'performance', label: 'Performance', icon: '📈' },
     { key: 'sprints', label: 'Sprints', icon: '🏃' },
     { key: 'defects', label: 'Anomalies', icon: '🐛' },
+    { key: 'documents', label: 'Environnements & docs', icon: '📁' },
     { key: 'progress', label: 'Membres', icon: '👥' },
     { key: 'reports', label: 'Rapports', icon: '📄' },
     { key: 'settings', label: 'Réglages', icon: '⚙️' },
@@ -266,6 +268,8 @@ export default function ProjectDetailPage() {
         </>
       ) : activeTab === 'performance' ? (
         <PerformancePanel teamSlug={slug!} projectSlug={projectSlug!} sprints={sprints?.results ?? []} />
+      ) : activeTab === 'documents' ? (
+        <ProjectDocumentsPanel teamSlug={slug!} projectSlug={projectSlug!} />
       ) : activeTab === 'settings' ? (
         <QaSettingsPanel teamSlug={slug!} projectSlug={projectSlug!} canManage={canManage} />
       ) : activeTab === 'sprints' ? (
